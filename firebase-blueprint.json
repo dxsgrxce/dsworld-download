@@ -1,0 +1,150 @@
+{
+  "entities": {
+    "PlayerProfile": {
+      "title": "PlayerProfile",
+      "description": "Player account profile with private email and customizable voxel character appearance.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 120
+        },
+        "appearance": {
+          "type": "object",
+          "properties": {
+            "skinColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "hairStyle": { "type": "string", "minLength": 3, "maxLength": 16 },
+            "hairColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "eyeColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "shirtColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "pantsColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "shoesColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "hatStyle": { "type": "string", "minLength": 3, "maxLength": 16 },
+            "hatColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "faceAccessory": { "type": "string", "minLength": 3, "maxLength": 16 },
+            "faceAccessoryColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "capeStyle": { "type": "string", "minLength": 3, "maxLength": 16 },
+            "capeColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+            "facialHairStyle": { "type": "string", "minLength": 3, "maxLength": 16 }
+          },
+          "required": [
+            "skinColor",
+            "hairStyle",
+            "hairColor",
+            "eyeColor",
+            "shirtColor",
+            "pantsColor",
+            "shoesColor"
+          ]
+        },
+        "playtimeSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000000
+        },
+        "isPrivateAccount": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "email", "appearance", "createdAt", "updatedAt"]
+    },
+    "SavedWorld": {
+      "title": "SavedWorld",
+      "description": "Player-owned voxel world metadata and structured native save snapshot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9999999
+        },
+        "gameMode": {
+          "type": "string",
+          "enum": ["survival", "creative"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "lastPlayedAt": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "lastSavedAt": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "hasSaveData": {
+          "type": "boolean"
+        },
+        "snapshot": {
+          "type": "object",
+          "description": "Structured native Firestore map of saved world state including buildings (with hp/maxHp) and c4Charges without JSON serialization or nested arrays."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "name",
+        "seed",
+        "gameMode",
+        "createdAt",
+        "lastPlayedAt",
+        "lastSavedAt",
+        "updatedAt",
+        "hasSaveData"
+      ]
+    }
+  },
+  "firestore": {
+    "/players/{uid}": {
+      "schema": { "$ref": "#/entities/PlayerProfile" },
+      "description": "Private player profile and appearance settings owned exclusively by uid."
+    },
+    "/players/{uid}/worlds/{worldId}": {
+      "schema": { "$ref": "#/entities/SavedWorld" },
+      "description": "Player's saved worlds and structured snapshots under their user tree."
+    }
+  }
+}

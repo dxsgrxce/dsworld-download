@@ -1,0 +1,198 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global deny catch-all (Pillar 1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidColorHexOrStyle(val) {
+      return val is string && val.size() >= 3 && val.size() <= 16;
+    }
+
+    function isValidAppearance(app) {
+      return app is map
+        && app.keys().hasAll([
+          'skinColor', 'hairStyle', 'hairColor', 'eyeColor',
+          'shirtColor', 'pantsColor', 'shoesColor'
+        ])
+        && app.keys().hasOnly([
+          'skinColor', 'hairStyle', 'hairColor', 'eyeColor',
+          'shirtColor', 'pantsColor', 'shoesColor',
+          'hatStyle', 'hatColor', 'faceAccessory', 'faceAccessoryColor',
+          'capeStyle', 'capeColor', 'facialHairStyle'
+        ])
+        && isValidColorHexOrStyle(app.skinColor)
+        && app.hairStyle in ['short', 'spiky', 'long', 'bob', 'mohawk', 'bald']
+        && isValidColorHexOrStyle(app.hairColor)
+        && isValidColorHexOrStyle(app.eyeColor)
+        && isValidColorHexOrStyle(app.shirtColor)
+        && isValidColorHexOrStyle(app.pantsColor)
+        && isValidColorHexOrStyle(app.shoesColor)
+        && (!('hatStyle' in app) || app.hatStyle in ['none', 'cap', 'beanie', 'bandana', 'straw', 'crown', 'viking', 'wizard', 'ushanka', 'hood'])
+        && (!('hatColor' in app) || isValidColorHexOrStyle(app.hatColor))
+        && (!('faceAccessory' in app) || app.faceAccessory in ['none', 'glasses', 'shades', 'visor', 'mask', 'eyepatch', 'monocle', 'scar'])
+        && (!('faceAccessoryColor' in app) || isValidColorHexOrStyle(app.faceAccessoryColor))
+        && (!('capeStyle' in app) || app.capeStyle in ['none', 'short', 'royal', 'tattered', 'scarf', 'wings', 'quiver'])
+        && (!('capeColor' in app) || isValidColorHexOrStyle(app.capeColor))
+        && (!('facialHairStyle' in app) || app.facialHairStyle in ['none', 'mustache', 'goatee', 'beard', 'stubble', 'viking']);
+    }
+
+    function isValidPlayerProfile(data, uid) {
+      return data is map
+        && data.keys().hasAll(['uid', 'displayName', 'email', 'appearance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'appearance', 'playtimeSeconds', 'isPrivateAccount', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && isValidAppearance(data.appearance)
+        && (!('playtimeSeconds' in data) || (data.playtimeSeconds is number && data.playtimeSeconds >= 0 && data.playtimeSeconds <= 100000000))
+        && (!('isPrivateAccount' in data) || data.isPrivateAccount is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorldSnapshot(snap) {
+      return snap is map
+        && snap.keys().hasAll([
+          'playerPos', 'yaw', 'pitch', 'cycleSeconds', 'hp', 'hunger', 'oxygen',
+          'level', 'xp', 'silver', 'selectedHotbar', 'isFlying', 'boundTotemId',
+          'discoveredItems', 'slots', 'armor', 'modifiedBlocks',
+          'stations', 'buildings', 'furnaces', 'chests', 'totems'
+        ])
+        && snap.keys().hasOnly([
+          'playerPos', 'yaw', 'pitch', 'cycleSeconds', 'hp', 'hunger', 'oxygen',
+          'level', 'xp', 'silver', 'selectedHotbar', 'isFlying', 'boundTotemId',
+          'discoveredItems', 'slots', 'offhand', 'armor', 'modifiedBlocks',
+          'stations', 'buildings', 'buildingTorches', 'c4Charges', 'furnaces', 'chests', 'totems',
+          'grinders', 'signs', 'mapMarkers', 'workbenchLevel', 'workbenchUpgradeRemaining',
+          'spentAltarKeys'
+        ])
+        && snap.playerPos is list && snap.playerPos.size() == 3
+        && snap.yaw is number
+        && snap.pitch is number
+        && snap.cycleSeconds is number
+        && snap.hp is number && snap.hp >= 0 && snap.hp <= 100
+        && snap.hunger is number && snap.hunger >= 0 && snap.hunger <= 100
+        && snap.oxygen is number && snap.oxygen >= 0 && snap.oxygen <= 600
+        && snap.level is int && snap.level >= 1 && snap.level <= 100
+        && snap.xp is int && snap.xp >= 0
+        && snap.silver is int && snap.silver >= 0
+        && snap.selectedHotbar is int && snap.selectedHotbar >= 0 && snap.selectedHotbar <= 8
+        && snap.isFlying is bool
+        && snap.boundTotemId is string && snap.boundTotemId.size() <= 80
+        && snap.discoveredItems is list && snap.discoveredItems.size() <= 260
+        && snap.slots is list && snap.slots.size() <= 36
+        && (!('offhand' in snap) || snap.offhand == null || (snap.offhand is map && snap.offhand.itemId is string && snap.offhand.count is int && snap.offhand.count >= 1))
+        && snap.armor is map
+        && snap.armor.keys().hasOnly(['head', 'chest', 'legs', 'feet', 'backpack', 'magic'])
+        && snap.modifiedBlocks is list && snap.modifiedBlocks.size() <= 8000
+        && snap.stations is list && snap.stations.size() <= 200
+        && snap.buildings is list && snap.buildings.size() <= 400
+        && (!('buildingTorches' in snap) || (snap.buildingTorches is list && snap.buildingTorches.size() <= 128))
+        && (!('c4Charges' in snap) || (snap.c4Charges is list && snap.c4Charges.size() <= 64))
+        && snap.furnaces is list && snap.furnaces.size() <= 64
+        && snap.chests is list && snap.chests.size() <= 64
+        && snap.totems is list && snap.totems.size() <= 32
+        && (!('grinders' in snap) || (snap.grinders is list && snap.grinders.size() <= 32))
+        && (!('signs' in snap) || (snap.signs is list && snap.signs.size() <= 120))
+        && (!('mapMarkers' in snap) || (snap.mapMarkers is list && snap.mapMarkers.size() <= 80))
+        && (!('workbenchLevel' in snap) || (snap.workbenchLevel is int && snap.workbenchLevel >= 1 && snap.workbenchLevel <= 3))
+        && (!('workbenchUpgradeRemaining' in snap) || (snap.workbenchUpgradeRemaining is number && snap.workbenchUpgradeRemaining >= 0))
+        && (!('spentAltarKeys' in snap) || (snap.spentAltarKeys is list && snap.spentAltarKeys.size() <= 128));
+    }
+
+    function isValidSavedWorld(data, uid, worldId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'ownerId', 'name', 'seed', 'gameMode',
+          'createdAt', 'lastPlayedAt', 'lastSavedAt', 'updatedAt', 'hasSaveData'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'seed', 'gameMode',
+          'createdAt', 'lastPlayedAt', 'lastSavedAt', 'updatedAt', 'hasSaveData', 'snapshot'
+        ])
+        && data.id == worldId
+        && isValidId(data.id)
+        && data.id.size() >= 3
+        && data.id.size() <= 80
+        && data.ownerId == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.seed is int && data.seed >= 1 && data.seed <= 9999999
+        && data.gameMode in ['survival', 'creative']
+        && data.createdAt is timestamp
+        && data.lastPlayedAt is int && data.lastPlayedAt > 0
+        && data.lastSavedAt is int && data.lastSavedAt >= 0
+        && data.updatedAt == request.time
+        && data.hasSaveData is bool
+        && (!('snapshot' in data) || isValidWorldSnapshot(data.snapshot));
+    }
+
+    match /players/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+
+      allow create: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidPlayerProfile(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidPlayerProfile(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'email', 'appearance', 'playtimeSeconds', 'isPrivateAccount', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+
+      match /worlds/{worldId} {
+        allow get, list: if isOwner(uid) && isValidId(uid);
+
+        allow create: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidSavedWorld(request.resource.data, uid, worldId)
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidSavedWorld(request.resource.data, uid, worldId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.seed == resource.data.seed
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'gameMode', 'lastPlayedAt', 'lastSavedAt', 'updatedAt', 'hasSaveData', 'snapshot'
+          ]);
+
+        allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+      }
+    }
+  }
+}
