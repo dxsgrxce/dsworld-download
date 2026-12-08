@@ -1,0 +1,451 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global deny catch-all (Pillar 1)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isVerifiedOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidColorHexOrStyle(val) {
+      return val is string && val.size() >= 3 && val.size() <= 16;
+    }
+
+    function isValidAppearance(app) {
+      return app is map
+        && app.keys().hasAll([
+          'skinColor', 'hairStyle', 'hairColor', 'eyeColor',
+          'shirtColor', 'pantsColor', 'shoesColor'
+        ])
+        && app.keys().hasOnly([
+          'skinColor', 'hairStyle', 'hairColor', 'eyeColor',
+          'shirtColor', 'pantsColor', 'shoesColor',
+          'hatStyle', 'hatColor', 'faceAccessory', 'faceAccessoryColor',
+          'capeStyle', 'capeColor', 'facialHairStyle'
+        ])
+        && isValidColorHexOrStyle(app.skinColor)
+        && app.hairStyle in ['short', 'spiky', 'long', 'bob', 'mohawk', 'bald']
+        && isValidColorHexOrStyle(app.hairColor)
+        && isValidColorHexOrStyle(app.eyeColor)
+        && isValidColorHexOrStyle(app.shirtColor)
+        && isValidColorHexOrStyle(app.pantsColor)
+        && isValidColorHexOrStyle(app.shoesColor)
+        && (!('hatStyle' in app) || app.hatStyle in ['none', 'cap', 'beanie', 'bandana', 'straw', 'crown', 'viking', 'wizard', 'ushanka', 'hood'])
+        && (!('hatColor' in app) || isValidColorHexOrStyle(app.hatColor))
+        && (!('faceAccessory' in app) || app.faceAccessory in ['none', 'glasses', 'shades', 'visor', 'mask', 'eyepatch', 'monocle', 'scar'])
+        && (!('faceAccessoryColor' in app) || isValidColorHexOrStyle(app.faceAccessoryColor))
+        && (!('capeStyle' in app) || app.capeStyle in ['none', 'short', 'royal', 'tattered', 'scarf', 'wings', 'quiver'])
+        && (!('capeColor' in app) || isValidColorHexOrStyle(app.capeColor))
+        && (!('facialHairStyle' in app) || app.facialHairStyle in ['none', 'mustache', 'goatee', 'beard', 'stubble', 'viking']);
+    }
+
+    function isValidPlayerProfile(data, uid) {
+      return data is map
+        && data.keys().hasAll(['uid', 'displayName', 'email', 'appearance', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'appearance', 'playtimeSeconds', 'isPrivateAccount', 'createdAt', 'updatedAt'])
+        && data.uid == uid
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 40
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 120
+        && isValidAppearance(data.appearance)
+        && (!('playtimeSeconds' in data) || (data.playtimeSeconds is number && data.playtimeSeconds >= 0 && data.playtimeSeconds <= 100000000))
+        && (!('isPrivateAccount' in data) || data.isPrivateAccount is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWorldSnapshot(snap) {
+      return snap is map
+        && snap.keys().hasAll([
+          'playerPos', 'yaw', 'pitch', 'cycleSeconds', 'hp', 'hunger', 'oxygen',
+          'level', 'xp', 'silver', 'selectedHotbar', 'isFlying', 'boundTotemId',
+          'discoveredItems', 'slots', 'armor', 'modifiedBlocks',
+          'stations', 'buildings', 'furnaces', 'chests', 'totems'
+        ])
+        && snap.keys().hasOnly([
+          'playerPos', 'yaw', 'pitch', 'cycleSeconds', 'hp', 'hunger', 'oxygen',
+          'level', 'xp', 'silver', 'selectedHotbar', 'isFlying', 'boundTotemId',
+          'discoveredItems', 'slots', 'offhand', 'armor', 'modifiedBlocks',
+          'stations', 'buildings', 'buildingTorches', 'c4Charges', 'furnaces', 'chests', 'totems',
+          'grinders', 'signs', 'mapMarkers', 'workbenchLevel', 'workbenchUpgradeRemaining',
+          'spentAltarKeys'
+        ])
+        && snap.playerPos is list && snap.playerPos.size() == 3
+        && snap.yaw is number
+        && snap.pitch is number
+        && snap.cycleSeconds is number
+        && snap.hp is number && snap.hp >= 0 && snap.hp <= 100
+        && snap.hunger is number && snap.hunger >= 0 && snap.hunger <= 100
+        && snap.oxygen is number && snap.oxygen >= 0 && snap.oxygen <= 600
+        && snap.level is int && snap.level >= 1 && snap.level <= 100
+        && snap.xp is int && snap.xp >= 0
+        && snap.silver is int && snap.silver >= 0
+        && snap.selectedHotbar is int && snap.selectedHotbar >= 0 && snap.selectedHotbar <= 8
+        && snap.isFlying is bool
+        && snap.boundTotemId is string && snap.boundTotemId.size() <= 80
+        && snap.discoveredItems is list && snap.discoveredItems.size() <= 360
+        && snap.slots is list && snap.slots.size() <= 36
+        && (!('offhand' in snap) || snap.offhand == null || (snap.offhand is map && snap.offhand.itemId is string && snap.offhand.count is int && snap.offhand.count >= 1))
+        && snap.armor is map
+        && snap.armor.keys().hasOnly(['head', 'chest', 'legs', 'feet', 'backpack', 'magic', 'magic2'])
+        && snap.modifiedBlocks is list && snap.modifiedBlocks.size() <= 8000
+        && snap.stations is list && snap.stations.size() <= 200
+        && snap.buildings is list && snap.buildings.size() <= 400
+        && (!('buildingTorches' in snap) || (snap.buildingTorches is list && snap.buildingTorches.size() <= 128))
+        && (!('c4Charges' in snap) || (snap.c4Charges is list && snap.c4Charges.size() <= 64))
+        && snap.furnaces is list && snap.furnaces.size() <= 64
+        && snap.chests is list && snap.chests.size() <= 64
+        && snap.totems is list && snap.totems.size() <= 32
+        && (!('grinders' in snap) || (snap.grinders is list && snap.grinders.size() <= 32))
+        && (!('signs' in snap) || (snap.signs is list && snap.signs.size() <= 120))
+        && (!('mapMarkers' in snap) || (snap.mapMarkers is list && snap.mapMarkers.size() <= 80))
+        && (!('workbenchLevel' in snap) || (snap.workbenchLevel is int && snap.workbenchLevel >= 1 && snap.workbenchLevel <= 3))
+        && (!('workbenchUpgradeRemaining' in snap) || (snap.workbenchUpgradeRemaining is number && snap.workbenchUpgradeRemaining >= 0))
+        && (!('spentAltarKeys' in snap) || (snap.spentAltarKeys is list && snap.spentAltarKeys.size() <= 128));
+    }
+
+    function isValidSavedWorld(data, uid, worldId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'ownerId', 'name', 'seed', 'gameMode',
+          'createdAt', 'lastPlayedAt', 'lastSavedAt', 'updatedAt', 'hasSaveData'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'name', 'seed', 'gameMode',
+          'createdAt', 'lastPlayedAt', 'lastSavedAt', 'updatedAt', 'hasSaveData', 'snapshot'
+        ])
+        && data.id == worldId
+        && isValidId(data.id)
+        && data.id.size() >= 3
+        && data.id.size() <= 80
+        && data.ownerId == uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.seed is int && data.seed >= 1 && data.seed <= 9999999
+        && data.gameMode in ['survival', 'creative']
+        && data.createdAt is timestamp
+        && data.lastPlayedAt is int && data.lastPlayedAt > 0
+        && data.lastSavedAt is int && data.lastSavedAt >= 0
+        && data.updatedAt == request.time
+        && data.hasSaveData is bool
+        && (!('snapshot' in data) || isValidWorldSnapshot(data.snapshot));
+    }
+
+    function isValidAccountCode(code) {
+      return code is string && code.size() == 8 && code.matches('^#[0-9]{7}$');
+    }
+
+    function isValidLobbyCode(code) {
+      return code is string && code.size() >= 4 && code.size() <= 12 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidFriendProfile(data) {
+      return data is map
+        && data.keys().hasAll([
+          'identityKey', 'accountId', 'displayName', 'appearance',
+          'online', 'wifiHash', 'playtimeSeconds', 'isPrivateAccount', 'lastSeenMs', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'identityKey', 'accountId', 'displayName', 'appearance',
+          'online', 'lobbyId', 'lobbyName', 'wifiHash',
+          'playtimeSeconds', 'isPrivateAccount', 'lastSeenMs', 'updatedAt'
+        ])
+        && data.identityKey is string && data.identityKey.size() >= 4 && data.identityKey.size() <= 120
+        && isValidAccountCode(data.accountId)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && isValidAppearance(data.appearance)
+        && data.online is bool
+        && (!('lobbyId' in data) || data.lobbyId == null || (data.lobbyId is string && data.lobbyId.size() <= 16))
+        && (!('lobbyName' in data) || data.lobbyName == null || (data.lobbyName is string && data.lobbyName.size() <= 60))
+        && data.wifiHash is string && data.wifiHash.size() >= 4 && data.wifiHash.size() <= 40
+        && data.playtimeSeconds is int && data.playtimeSeconds >= 0 && data.playtimeSeconds <= 100000000
+        && data.isPrivateAccount is bool
+        && data.lastSeenMs is int && data.lastSeenMs > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFriendRequest(data, reqId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'fromIdentityKey', 'fromAccountId', 'fromDisplayName',
+          'toIdentityKey', 'toAccountId', 'toDisplayName', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromIdentityKey', 'fromAccountId', 'fromDisplayName', 'fromAppearance',
+          'toIdentityKey', 'toAccountId', 'toDisplayName', 'toAppearance', 'createdAt', 'updatedAt'
+        ])
+        && data.id == reqId
+        && isValidId(data.fromIdentityKey)
+        && isValidId(data.toIdentityKey)
+        && isValidAccountCode(data.fromAccountId)
+        && isValidAccountCode(data.toAccountId)
+        && data.fromDisplayName is string && data.fromDisplayName.size() >= 1 && data.fromDisplayName.size() <= 40
+        && data.toDisplayName is string && data.toDisplayName.size() >= 1 && data.toDisplayName.size() <= 40
+        && data.createdAt is int && data.createdAt > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidFriendship(data, pairKey) {
+      return data is map
+        && data.keys().hasAll(['pairKey', 'identityKeys', 'accountIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['pairKey', 'identityKeys', 'accountIds', 'createdAt', 'updatedAt'])
+        && data.pairKey == pairKey
+        && data.identityKeys is list && data.identityKeys.size() == 2
+        && data.identityKeys[0] is string && data.identityKeys[1] is string
+        && data.accountIds is list && data.accountIds.size() == 2
+        && isValidAccountCode(data.accountIds[0]) && isValidAccountCode(data.accountIds[1])
+        && data.createdAt is int && data.createdAt > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDirectMessage(data, msgId) {
+      return data is map
+        && data.keys().hasAll(['id', 'fromAccountId', 'toAccountId', 'senderName', 'text', 'timestamp', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'fromAccountId', 'toAccountId', 'senderName', 'text', 'timestamp', 'updatedAt'])
+        && data.id == msgId
+        && isValidAccountCode(data.fromAccountId)
+        && isValidAccountCode(data.toAccountId)
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 40
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
+        && data.timestamp is int && data.timestamp > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLobbyInvite(data, invId) {
+      return data is map
+        && data.keys().hasAll(['id', 'lobbyId', 'lobbyName', 'fromAccountId', 'fromName', 'toAccountId', 'expiresAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'lobbyId', 'lobbyName', 'fromAccountId', 'fromName', 'toAccountId', 'expiresAt', 'updatedAt'])
+        && data.id == invId
+        && isValidLobbyCode(data.lobbyId)
+        && data.lobbyName is string && data.lobbyName.size() >= 1 && data.lobbyName.size() <= 60
+        && isValidAccountCode(data.fromAccountId)
+        && isValidAccountCode(data.toAccountId)
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 40
+        && data.expiresAt is int && data.expiresAt > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWifiLobby(data, lobbyId) {
+      return data is map
+        && data.keys().hasAll([
+          'id', 'wifiHash', 'hostAccountId', 'hostIdentityKey', 'hostName',
+          'name', 'worldName', 'seed', 'gameMode', 'settings', 'players',
+          'admins', 'bannedAccountIds', 'kickedAccountIds', 'assignedColors',
+          'cycleSeconds', 'isRaining', 'expiresAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'wifiHash', 'hostAccountId', 'hostIdentityKey', 'hostName',
+          'name', 'worldName', 'seed', 'gameMode', 'settings', 'players',
+          'admins', 'bannedAccountIds', 'kickedAccountIds', 'assignedColors',
+          'cycleSeconds', 'isRaining', 'expiresAt', 'updatedAt'
+        ])
+        && data.id == lobbyId
+        && isValidLobbyCode(data.id)
+        && data.wifiHash is string && data.wifiHash.size() >= 4 && data.wifiHash.size() <= 40
+        && isValidAccountCode(data.hostAccountId)
+        && data.hostIdentityKey is string && data.hostIdentityKey.size() >= 4 && data.hostIdentityKey.size() <= 120
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.worldName is string && data.worldName.size() >= 1 && data.worldName.size() <= 60
+        && data.seed is int && data.seed >= 1 && data.seed <= 9999999
+        && data.gameMode in ['survival', 'creative']
+        && data.settings is map
+        && data.players is list && data.players.size() <= 10
+        && data.admins is list && data.admins.size() <= 10
+        && data.bannedAccountIds is list && data.bannedAccountIds.size() <= 50
+        && data.kickedAccountIds is list && data.kickedAccountIds.size() <= 40
+        && data.assignedColors is map
+        && data.cycleSeconds is number
+        && data.isRaining is bool
+        && data.expiresAt is int && data.expiresAt > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLobbyPose(data) {
+      return data is map
+        && data.accountId is string && isValidAccountCode(data.accountId)
+        && data.x is number && data.y is number && data.z is number
+        && data.yaw is number && data.pitch is number
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLobbyEvent(data, eventId) {
+      return data is map
+        && data.id == eventId
+        && data.type is string && data.type.size() >= 2 && data.type.size() <= 60
+        && data.senderAccountId is string && isValidAccountCode(data.senderAccountId)
+        && data.seqMs is int && data.seqMs > 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLobbySignal(data, sigId) {
+      return data is map
+        && data.keys().hasAll(['id', 'fromAccountId', 'toAccountId', 'kind', 'payload', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'fromAccountId', 'toAccountId', 'kind', 'payload', 'updatedAt'])
+        && data.id == sigId
+        && isValidAccountCode(data.fromAccountId)
+        && isValidAccountCode(data.toAccountId)
+        && data.kind in ['offer', 'answer', 'ice']
+        && data.payload is string && data.payload.size() <= 16000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLobbyWorldState(data) {
+      return data is map
+        && data.modifiedBlocks is list && data.modifiedBlocks.size() <= 6000
+        && data.buildings is list && data.buildings.size() <= 400
+        && data.buildingTorches is list && data.buildingTorches.size() <= 128
+        && data.stations is list && data.stations.size() <= 200
+        && data.chests is list && data.chests.size() <= 64
+        && data.furnaces is list && data.furnaces.size() <= 64
+        && data.grinders is list && data.grinders.size() <= 32
+        && data.totems is list && data.totems.size() <= 32
+        && data.signs is list && data.signs.size() <= 120
+        && data.cycleSeconds is number
+        && data.isRaining is bool
+        && data.updatedAt == request.time;
+    }
+
+    match /players/{uid} {
+      allow get: if isOwner(uid) && isValidId(uid);
+
+      allow create: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidPlayerProfile(request.resource.data, uid)
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isVerifiedOwner(uid)
+        && isValidId(uid)
+        && isValidPlayerProfile(request.resource.data, uid)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName', 'email', 'appearance', 'playtimeSeconds', 'isPrivateAccount', 'updatedAt'
+        ]);
+
+      allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+
+      match /worlds/{worldId} {
+        allow get, list: if isOwner(uid) && isValidId(uid);
+
+        allow create: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidSavedWorld(request.resource.data, uid, worldId)
+          && request.resource.data.createdAt == request.time;
+
+        allow update: if isVerifiedOwner(uid)
+          && isValidId(uid)
+          && isValidSavedWorld(request.resource.data, uid, worldId)
+          && request.resource.data.id == resource.data.id
+          && request.resource.data.ownerId == resource.data.ownerId
+          && request.resource.data.seed == resource.data.seed
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'gameMode', 'lastPlayedAt', 'lastSavedAt', 'updatedAt', 'hasSaveData', 'snapshot'
+          ]);
+
+        allow delete: if isVerifiedOwner(uid) && isValidId(uid);
+      }
+    }
+
+    match /friendProfiles/{profileId} {
+      allow get: if isValidId(profileId) && resource.data.identityKey is string;
+      allow list: if resource.data.accountId is string && resource.data.displayName is string;
+      allow create, update: if isValidId(profileId) && isValidFriendProfile(request.resource.data);
+    }
+
+    match /friendRequests/{requestId} {
+      allow get: if isValidId(requestId) && resource.data.id == requestId;
+      allow list: if resource.data.toAccountId is string && resource.data.fromAccountId is string;
+      allow create: if isValidId(requestId) && isValidFriendRequest(request.resource.data, requestId);
+      allow delete: if isValidId(requestId) && resource.data.id == requestId;
+    }
+
+    match /friendships/{pairKey} {
+      allow get: if isValidId(pairKey) && resource.data.pairKey == pairKey;
+      allow list: if resource.data.identityKeys is list && resource.data.identityKeys.size() == 2;
+      allow create, update: if isValidId(pairKey) && isValidFriendship(request.resource.data, pairKey);
+      allow delete: if isValidId(pairKey) && resource.data.pairKey == pairKey;
+    }
+
+    match /directMessages/{pairKey}/messages/{msgId} {
+      allow get: if isValidId(pairKey) && isValidId(msgId) && exists(/databases/$(database)/documents/friendships/$(pairKey));
+      allow list: if isValidId(pairKey) && exists(/databases/$(database)/documents/friendships/$(pairKey));
+      allow create: if isValidId(pairKey) && isValidId(msgId)
+        && exists(/databases/$(database)/documents/friendships/$(pairKey))
+        && isValidDirectMessage(request.resource.data, msgId);
+    }
+
+    match /lobbyInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && resource.data.id == inviteId;
+      allow list: if resource.data.toAccountId is string && resource.data.lobbyId is string;
+      allow create: if isValidId(inviteId) && isValidLobbyInvite(request.resource.data, inviteId);
+      allow delete: if isValidId(inviteId) && resource.data.id == inviteId;
+    }
+
+    match /wifiLobbies/{lobbyId} {
+      allow get: if isValidLobbyCode(lobbyId) && resource.data.id == lobbyId;
+      allow list: if resource.data.wifiHash is string && resource.data.expiresAt is int;
+      allow create: if isValidLobbyCode(lobbyId) && isValidWifiLobby(request.resource.data, lobbyId);
+      allow update: if isValidLobbyCode(lobbyId)
+        && isValidWifiLobby(request.resource.data, lobbyId)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.seed == resource.data.seed;
+      allow delete: if isValidLobbyCode(lobbyId) && resource.data.id == lobbyId;
+
+      match /poses/{poseId} {
+        allow get: if isValidLobbyCode(lobbyId) && isValidId(poseId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow list: if isValidLobbyCode(lobbyId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow create, update: if isValidLobbyCode(lobbyId) && isValidId(poseId)
+          && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId))
+          && isValidLobbyPose(request.resource.data);
+      }
+
+      match /events/{eventId} {
+        allow get: if isValidLobbyCode(lobbyId) && isValidId(eventId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow list: if isValidLobbyCode(lobbyId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow create: if isValidLobbyCode(lobbyId) && isValidId(eventId)
+          && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId))
+          && isValidLobbyEvent(request.resource.data, eventId);
+      }
+
+      match /signals/{signalId} {
+        allow get: if isValidLobbyCode(lobbyId) && isValidId(signalId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow list: if isValidLobbyCode(lobbyId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow create: if isValidLobbyCode(lobbyId) && isValidId(signalId)
+          && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId))
+          && isValidLobbySignal(request.resource.data, signalId);
+        allow delete: if isValidLobbyCode(lobbyId) && isValidId(signalId) && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+      }
+
+      match /worldState/{stateId} {
+        allow get: if isValidLobbyCode(lobbyId) && stateId == 'current' && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId));
+        allow create, update: if isValidLobbyCode(lobbyId) && stateId == 'current'
+          && exists(/databases/$(database)/documents/wifiLobbies/$(lobbyId))
+          && isValidLobbyWorldState(request.resource.data);
+      }
+    }
+  }
+}
