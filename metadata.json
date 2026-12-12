@@ -1,6 +1,0 @@
-{
-  "name": "TaigaCraft — Выживание в лесу",
-  "description": "3D воксельная игра выживания в лесном биоме: открытый мир, пещеры с рудами, стаи волков, медведи, сушка кирпичей, строительные леса и система крафта.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
